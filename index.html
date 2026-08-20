@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Corpus Transcript Reader v0.5</title>
+<style>
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+  --bg: #f6f6f4;
+  --card: #ffffff;
+  --text: #202124;
+  --muted: #687076;
+  --border: #dedede;
+  --accent: #355c7d;
+  --speaker-i: #f3f6fb;
+  --speaker-e: #f7f7f7;
+  --note: #fff5cc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151515; --card:#1f1f1f; --text:#f4f4f4; --muted:#aaa;
+    --border:#383838; --accent:#8ab4f8; --speaker-i:#202834; --speaker-e:#232323; --note:#4a411a;
+  }
+}
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); }
+header { max-width:980px; margin:auto; padding:32px 20px 18px; }
+h1 { margin:0 0 8px; font-size:clamp(28px,5vw,44px); letter-spacing:-.03em; }
+.subtitle { color:var(--muted); max-width:760px; line-height:1.55; }
+main { max-width:980px; margin:auto; padding:0 20px 60px; }
+.panel, .transcript { background:var(--card); border:1px solid var(--border); border-radius:16px; }
+.panel { padding:18px; margin-bottom:16px; }
+.file-row { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+input[type=file] { max-width:100%; }
+button {
+  border:1px solid var(--border); background:var(--card); color:var(--text);
+  border-radius:10px; padding:8px 12px; cursor:pointer;
+}
+button:hover { border-color:var(--accent); }
+.controls { display:flex; flex-wrap:wrap; gap:14px 18px; margin-top:14px; font-size:14px; }
+.controls label { display:flex; gap:7px; align-items:center; }
+.meta { margin-top:12px; color:var(--muted); font-size:14px; line-height:1.5; }
+audio { width:100%; margin-top:12px; }
+.transcript { overflow:hidden; }
+.empty { padding:40px 22px; text-align:center; color:var(--muted); }
+.turn { padding:14px 18px; border-top:1px solid var(--border); display:grid; grid-template-columns:112px 1fr; gap:14px; }
+.turn:first-child { border-top:0; }
+.turn.i { background:var(--speaker-i); }
+.turn.e { background:var(--speaker-e); }
+.speaker { font-size:13px; font-weight:700; color:var(--muted); padding-top:3px; }
+.utterance { line-height:1.7; font-size:17px; white-space:pre-wrap; }
+.timestamp {
+  display:inline-block; font-size:12px; font-weight:700; color:var(--accent);
+  border:1px solid var(--border); border-radius:999px; padding:2px 8px; margin-right:8px; cursor:pointer;
+}
+.annotation {
+  display:inline; font-size:12px; background:var(--note); border-radius:6px;
+  padding:2px 5px; margin:0 2px; color:inherit;
+}
+.event { color:var(--muted); font-style:italic; font-size:.9em; }
+.pause { color:var(--muted); }
+.cut { border-bottom:1px dotted currentColor; }
+.emphasis { font-weight:700; }
+.foreign { font-style:italic; }
+.quote { quotes:"“" "”"; }
+.quote::before { content:open-quote; } .quote::after { content:close-quote; }
+.hidden { display:none !important; }
+#searchBox { flex:1; min-width:180px; border:1px solid var(--border); border-radius:10px; padding:9px 11px; background:var(--card); color:var(--text); }
+mark { padding:0 2px; }
+@media (max-width:650px) {
+  .turn { grid-template-columns:1fr; gap:5px; }
+  .speaker { padding-top:0; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>PRESEEA Reader for Spanish Listening Practice</h1>
+  <div class="subtitle">
+    A local, browser-based reader for PRESEEA-style transcripts. Created to aid Spanish listening practice. Your transcript and audio stay on your device:
+    this page does not upload them anywhere. <a href="https://preseea.uah.es/" target="_blank" rel="noopener">Official PRESEEA website ↗</a>
+  </div>
+
+<div style="margin-top:20px; margin-bottom:10px">
+  <a href="browse.html">Browse PRESEEA catalogue →</a>
+</div>
+</header>
+
+<main>
+
+<section class="panel" style="margin-top:0">
+  <strong>How to use</strong>
+  <p style="margin:8px 0 0;line-height:1.5">
+    Download a transcript and, if available, its audio from PRESEEA. Open the <code>.txt</code> here and optionally load the matching <code>.mp3</code>.
+    Files stay on your device and are not uploaded.
+  </p>
+  <p style="margin:8px 0 0;line-height:1.5">
+    <strong>Note:</strong> PRESEEA generally provides the full transcript of an interview, while the public audio is a 10-minute sample.
+    Transcript timestamps refer to the full interview, so they may not line up with the audio sample.
+  </p>
+</section>
+
+  <section class="panel">
+    <div class="file-row">
+      <label><strong>Transcript:</strong> <input id="txtFile" type="file" accept=".txt,text/plain"></label>
+      <label><strong>Audio (optional):</strong> <input id="audioFile" type="file" accept="audio/*"></label>
+      <input id="searchBox" type="search" placeholder="Search transcript…" disabled>
+    </div>
+    <audio id="audio" controls class="hidden"></audio>
+    <div class="controls">
+      <label><input id="showNotes" type="checkbox" checked> annotations</label>
+      <label><input id="showEvents" type="checkbox" checked> noise/laughter/silence</label>
+      <label><input id="showPauses" type="checkbox" checked> pause marks / //</label>
+      <label><input id="showOriginal" type="checkbox"> raw markup</label>
+    </div>
+    <div id="meta" class="meta">Choose a transcript to begin.</div>
+  </section>
+
+  <section id="transcript" class="transcript">
+    <div class="empty">No transcript loaded.</div>
+  </section>
+
+<section class="panel" style="margin-top:16px">
+  <strong>PRESEEA attribution</strong>
+  <p style="margin:8px 0 0;line-height:1.5">
+    This independent reader does not host PRESEEA corpus files.
+    Corpus citation: PRESEEA (2014-): <em>Corpus del Proyecto para el estudio sociolingüístico del español de España y de América</em>.
+    Alcalá de Henares: Universidad de Alcalá.
+  </p>
+  <p style="margin:8px 0 0"><a href="https://preseea.uah.es/corpus-preseea" target="_blank" rel="noopener">PRESEEA corpus access & terms ↗</a></p>
+</section>
+
+</main>
+<script>
+const txtFile = document.getElementById('txtFile');
+const audioFile = document.getElementById('audioFile');
+const transcriptEl = document.getElementById('transcript');
+const audio = document.getElementById('audio');
+const metaEl = document.getElementById('meta');
+const searchBox = document.getElementById('searchBox');
+
+let state = { raw:'', turns:[], meta:{} };
+
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function attrValue(tag, attr) {
+  // Tolerates straight and curly quotes and minor spacing inconsistencies.
+  const re = new RegExp(attr + '\\s*=\\s*["“”]([^"“”]*)["“”]', 'i');
+  const m = tag.match(re);
+  return m ? m[1].trim() : '';
+}
+
+function parseTime(s) {
+  const cleaned = s.replace(/\s+/g,'');
+  const parts = cleaned.split(':').map(Number);
+  if (parts.some(Number.isNaN)) return null;
+  if (parts.length === 2) return parts[0]*60 + parts[1];
+  if (parts.length === 3) return parts[0]*3600 + parts[1]*60 + parts[2];
+  return null;
+}
+
+function readHeader(raw) {
+  const get = (re, attr) => {
+    const m = raw.match(re);
+    return m ? attrValue(m[0], attr) : '';
+  };
+  return {
+    corpus: get(/<Corpus\b[^>]*>/i, 'corpus'),
+    subcorpus: get(/<Corpus\b[^>]*>/i, 'subcorpus'),
+    city: get(/<Corpus\b[^>]*>/i, 'ciudad'),
+    country: get(/<Corpus\b[^>]*>/i, 'pais'),
+    words: get(/<Transcripcion\b[^>]*>/i, 'numero_palabras'),
+    audio: get(/<Trans\b[^>]*>/i, 'audio_filename'),
+    duration: get(/<Grabacion\b[^>]*>/i, 'duracion'),
+    date: get(/<Grabacion\b[^>]*>/i, 'fecha_grab')
+  };
+}
+
+function parseTranscript(raw) {
+  const lines = raw.split(/\r?\n/);
+  const turns = [];
+  for (let idx=0; idx<lines.length; idx++) {
+    const line = lines[idx];
+    // Accept PRESEEA speaker-prefix variants seen in real files:
+    // E:, I:, E.:, I.:, plus accidental double-colon forms such as E.::
+    const m = line.match(/^\s*([IE])(?:\.?::?)\s*(.*)$/);
+    if (!m) continue;
+    turns.push({
+      speaker: m[1],
+      rawText: m[2],
+      lineNumber: idx + 1
+    });
+  }
+  return turns;
+}
+
+function tokenizeMarkup(s) {
+  // Presentation parser, not an XML parser: PRESEEA source files can be slightly malformed.
+  let out = escapeHtml(s);
+
+  // paired semantic tags
+  out = out
+    .replace(/&lt;énfasis&gt;([\s\S]*?)&lt;\/énfasis&gt;/gi, '<span class="emphasis">$1</span>')
+    .replace(/&lt;extranjero&gt;([\s\S]*?)&lt;\/extranjero&gt;/gi, '<span class="foreign">$1</span>')
+    .replace(/&lt;cita&gt;([\s\S]*?)&lt;\/cita&gt;/gi, '<span class="quote">$1</span>')
+    .replace(/&lt;término&gt;([\s\S]*?)&lt;\/término&gt;/gi, '<span class="emphasis">$1</span>')
+    .replace(/&lt;entre[_ ]risas&gt;([\s\S]*?)&lt;\/entre[_ ]risas&gt;/gi, '<span class="event">[laughing] $1</span>')
+    .replace(/&lt;sic&gt;([\s\S]*?)&lt;\/sic&gt;/gi, '<span title="sic">$1</span>')
+    .replace(/&lt;simultáneo&gt;([\s\S]*?)&lt;\/simultáneo&gt;/gi, '<span title="overlap">↔ $1</span>')
+    .replace(/&lt;ruido_fondo&gt;([\s\S]*?)&lt;\/ruido_fondo&gt;/gi, '<span class="event">$1</span>');
+
+  // timestamp
+  out = out.replace(/&lt;tiempo\s*=\s*(?:&quot;|[“”])([^"&“”]+)(?:&quot;|[“”])\s*\/?&gt;/gi,
+    (_,t) => `<span class="timestamp" title="Transcript timestamp">${escapeHtml(t.trim())}</span>`);
+
+  // complementary observations: straight or curly quotes; tolerate typo with a space after observación_
+  out = out.replace(/&lt;observación[_ ]?complementaria\s*=\s*(?:&quot;|[“”])([^"&“”]*)(?:&quot;|[“”])\s*\/?&gt;/gi,
+    (_,note) => `<span class="annotation" title="PRESEEA annotation">${escapeHtml(note.trim())}</span>`);
+
+  // common self-closing/event tags
+  out = out
+    .replace(/&lt;risas(?:\s*=\s*(?:&quot;|[“”])([^"&“”]*)(?:&quot;|[“”]))?\s*\/?&gt;/gi,
+      (_,who) => `<span class="event">[laughter${who ? ': '+escapeHtml(who) : ''}]</span>`)
+    .replace(/&lt;ruido\s*=\s*(?:&quot;|[“”])([^"&“”]*)(?:&quot;|[“”])\s*\/?&gt;/gi,
+      (_,what) => `<span class="event">[${escapeHtml(what.trim())}]</span>`)
+    .replace(/&lt;silencio\s*\/?&gt;/gi, '<span class="event">[silence]</span>')
+    .replace(/&lt;ininteligible\s*\/?&gt;/gi, '<span class="event">[…]</span>')
+    .replace(/&lt;alargamiento\s*\/?&gt;/gi, '<span class="event">~</span>')
+    .replace(/&lt;palabra_cortada\s*\/?&gt;/gi, '<span class="event cut">-</span>')
+    .replace(/&lt;vacilación\s*\/?&gt;/gi, '<span class="event">[hesitation]</span>');
+
+  // acronym tags: retain visible text
+  out = out.replace(/&lt;siglas\b[^&]*?&gt;([\s\S]*?)&lt;\/siglas&gt;/gi, '$1');
+
+  // remove any remaining encoded tags from display, but leave content between paired tags
+  out = out.replace(/&lt;\/?[^&]*?&gt;/g, '');
+
+  // pauses after tags have been handled. Keep clearly toggleable.
+  out = out.replace(/(^|\s)(\/\/|\/)(?=\s|$)/g, '$1<span class="pause">$2</span>');
+
+  return out.replace(/\s{2,}/g, ' ').trim();
+}
+
+function render() {
+  const rawMode = document.getElementById('showOriginal').checked;
+  transcriptEl.innerHTML = '';
+  if (!state.turns.length) {
+    transcriptEl.innerHTML = '<div class="empty">No speaker turns found.</div>';
+    return;
+  }
+
+  for (const turn of state.turns) {
+    const row = document.createElement('div');
+    row.className = `turn ${turn.speaker.toLowerCase()}`;
+    const speaker = document.createElement('div');
+    speaker.className = 'speaker';
+    speaker.textContent = turn.speaker === 'I' ? 'Interviewee' : 'Interviewer';
+
+    const utterance = document.createElement('div');
+    utterance.className = 'utterance';
+    utterance.dataset.source = turn.rawText;
+    utterance.innerHTML = rawMode ? escapeHtml(turn.rawText) : tokenizeMarkup(turn.rawText);
+
+    row.append(speaker, utterance);
+    transcriptEl.append(row);
+  }
+  applyToggles();
+  applySearch();
+}
+
+function applyToggles() {
+  transcriptEl.classList.toggle('hide-notes', !document.getElementById('showNotes').checked);
+  transcriptEl.querySelectorAll('.annotation').forEach(el => el.classList.toggle('hidden', !document.getElementById('showNotes').checked));
+  transcriptEl.querySelectorAll('.event').forEach(el => el.classList.toggle('hidden', !document.getElementById('showEvents').checked));
+  transcriptEl.querySelectorAll('.pause').forEach(el => el.classList.toggle('hidden', !document.getElementById('showPauses').checked));
+}
+
+function applySearch() {
+  const q = searchBox.value.trim().toLocaleLowerCase('es');
+  transcriptEl.querySelectorAll('.turn').forEach(row => {
+    if (!q) { row.classList.remove('hidden'); return; }
+    row.classList.toggle('hidden', !row.textContent.toLocaleLowerCase('es').includes(q));
+  });
+}
+
+txtFile.addEventListener('change', async () => {
+  const file = txtFile.files[0];
+  if (!file) return;
+  const raw = await file.text();
+  state.raw = raw;
+  state.meta = readHeader(raw);
+  state.turns = parseTranscript(raw);
+  render();
+  searchBox.disabled = false;
+  const m = state.meta;
+  const bits = [
+    [m.corpus, m.subcorpus].filter(Boolean).join(' · '),
+    [m.city, m.country].filter(Boolean).join(', '),
+    m.words ? `${Number(m.words).toLocaleString()} words` : '',
+    m.duration ? `duration ${m.duration}` : '',
+    m.date ? `recorded ${m.date}` : '',
+    `${state.turns.length.toLocaleString()} speaker turns found`
+  ].filter(Boolean);
+  metaEl.textContent = bits.join(' · ');
+});
+
+audioFile.addEventListener('change', () => {
+  const file = audioFile.files[0];
+  if (!file) return;
+  audio.src = URL.createObjectURL(file);
+  audio.classList.remove('hidden');
+});
+
+
+['showNotes','showEvents','showPauses'].forEach(id =>
+  document.getElementById(id).addEventListener('change', applyToggles)
+);
+document.getElementById('showOriginal').addEventListener('change', render);
+searchBox.addEventListener('input', applySearch);
+</script>
+</body>
+</html>
